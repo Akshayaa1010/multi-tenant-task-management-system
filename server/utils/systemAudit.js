@@ -1,7 +1,7 @@
 'use strict';
 
 const { query } = require('../config/db');
-const { getIO } = require('./socket');
+const { getIO, SUPER_ADMIN_ROOM } = require('./socket');
 
 /**
  * logSystemEvent
@@ -27,7 +27,7 @@ async function logSystemEvent(eventType, tenantName, performedBy, description) {
     // Emit via Socket.io
     try {
       const io = getIO();
-      io.emit('new_system_audit_log', newLog);
+      io.to(SUPER_ADMIN_ROOM).emit('new_system_audit_log', newLog);
       console.log(`📡 Emitted system audit log: ${eventType}`);
     } catch (ioErr) {
       // Socket might not be initialized in some contexts (e.g. scripts)

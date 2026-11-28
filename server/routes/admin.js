@@ -5,6 +5,7 @@ const { query } = require('../config/db');
 const verifyJWT = require('../middleware/verifyJWT');
 const { checkRole } = require('../middleware/rbac');
 const { logSystemEvent } = require('../utils/systemAudit');
+const { isUUID } = require('../utils/validate');
 
 // Apply auth middlewares
 router.use(verifyJWT);
@@ -18,18 +19,18 @@ router.get('/stats', async (req, res, next) => {
   try {
     const orgsPromise = query('SELECT COUNT(*) FROM organizations');
     const adminsPromise = query("SELECT COUNT(*) FROM users WHERE role = 'admin'");
-    const agentsPromise = query("SELECT COUNT(*) FROM users WHERE role = 'agent'");
+    const membersPromise = query("SELECT COUNT(*) FROM users WHERE role IN ('member', 'viewer', 'agent')");
 
-    const [orgs, admins, agents] = await Promise.all([
+    const [orgs, admins, members] = await Promise.all([
       orgsPromise,
       adminsPromise,
-      agentsPromise
+      membersPromise
     ]);
 
     res.json({
-      totalOrganizations: parseInt(orgs.rows[0].count),
-      totalAdmins: parseInt(admins.rows[0].count),
-      totalAgents: parseInt(agents.rows[0].count)
+      totalOrganizations: parseInt(orgs.rows[0].count, 10),
+      totalAdmins: parseInt(admins.rows[0].count, 10),
+      totalMembers: parseInt(members.rows[0].count, 10)
     });
   } catch (err) {
     next(err);
@@ -46,9 +47,15 @@ router.get('/organizations', async (req, res, next) => {
       SELECT o.*, 
              u.name as admin_name, 
              u.email as admin_email,
-             (SELECT COUNT(*) FROM users WHERE org_id = o.id) as user_count
+             (SELECT COUNT(*) FROM users WHERE org_id = o.id)::int as user_count
       FROM organizations o
-      LEFT JOIN users u ON u.org_id = o.id AND u.role = 'admin'
+      -- first admin only, so orgs with several admins appear once
+      LEFT JOIN LATERAL (
+        SELECT name, email FROM users
+         WHERE org_id = o.id AND role = 'admin'
+         ORDER BY created_at ASC
+         LIMIT 1
+      ) u ON true
       ORDER BY o.name ASC
     `);
     res.json(rows);
@@ -68,6 +75,10 @@ router.delete('/organizations/:id', async (req, res, next) => {
   const currentUserOrgId = req.user.orgId;
 
   try {
+    if (!isUUID(id)) {
+      return res.status(404).json({ error: 'Organization not found.' });
+    }
+
     // Safety check: prevent a Super Admin from deleting the org they belong to
     if (id === currentUserOrgId) {
       return res.status(403).json({

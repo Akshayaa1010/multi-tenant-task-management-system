@@ -15,12 +15,15 @@ const { query } = require('../config/db');
  * @param {string} options.entityId     - UUID of the affected row
  * @param {string} options.description  - Human-readable summary
  * @param {Object} options.metadata     - Optional extra context
+ * @param {string} options.actorId      - Actor override (e.g. at login, before req.user exists)
  */
-async function logAudit(req, { action, actionType, entityType, entityId, description, metadata = {} }) {
+async function logAudit(req, { action, actionType, entityType, entityId, description, metadata = {}, actorId }) {
   try {
     const orgId = req.orgId || (req.user && req.user.orgId);
-    const userId = req.user ? (req.user.userId || req.user.id) : null;
-    const ipAddress = req.ip || req.headers['x-forwarded-for'] || req.socket.remoteAddress;
+    const userId = actorId || (req.user ? (req.user.userId || req.user.id) : null);
+    // req.ip honours the 'trust proxy' setting, so X-Forwarded-For can only
+    // set it when a proxy is explicitly trusted.
+    const ipAddress = req.ip || req.socket?.remoteAddress || null;
 
     // We need at least an orgId to link the log to a tenant
     if (!orgId) {
@@ -40,7 +43,7 @@ async function logAudit(req, { action, actionType, entityType, entityId, descrip
         action,
         actionType,
         entityType,
-        entityId || userId, // default to userId if no specific entity
+        entityId || null,
         description,
         ipAddress,
         JSON.stringify(metadata)

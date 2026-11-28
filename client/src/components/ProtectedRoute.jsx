@@ -3,16 +3,16 @@ import { useAuth } from '../context/AuthContext';
 
 /**
  * ProtectedRoute Component
- * 
+ *
  * A wrapper component for routes that require authentication.
- * 
+ *
  * Props:
  * - children: The component(s) to render if authenticated.
  * - requiredRole: (Optional) The specific role required for this route.
- * 
+ *
  * Logic:
- * 1. If still loading auth state, render nothing (or a loader).
- * 2. If no token/user, redirect to /login.
+ * 1. While the session is being restored, show a spinner.
+ * 2. If not signed in, redirect to /login.
  * 3. If requiredRole is specified and user.role doesn't match, redirect to /unauthorized.
  * 4. Otherwise, render the children.
  */
@@ -22,10 +22,9 @@ const ProtectedRoute = ({ children, requiredRole }) => {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center min-vh-100">
-        <div className="spinner-border text-primary" role="status">
-          <span className="visually-hidden">Loading...</span>
-        </div>
+      <div className="center-screen" role="status">
+        <div className="spinner" />
+        <span className="visually-hidden">Loading…</span>
       </div>
     );
   }

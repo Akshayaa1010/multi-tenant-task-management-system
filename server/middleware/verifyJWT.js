@@ -1,38 +1,35 @@
 'use strict';
 
-const jwt = require('jsonwebtoken');
+const { ACCESS_COOKIE, parseCookies, userFromToken } = require('../utils/currentUser');
 
 /**
  * verifyJWT Middleware
- * 
- * 1. Extracts the Bearer token from the Authorization header.
- * 2. Verifies the token using JWT_SECRET.
- * 3. Attaches the decoded user payload to req.user.
+ *
+ * 1. Reads the access token from the httpOnly `access_token` cookie.
+ * 2. Verifies it, then loads the user from the database and attaches it to
+ *    req.user, so role/organization changes, deletion and revocation
+ *    (token_version) all apply immediately.
+ *
+ * A 401 tells the client to call POST /api/auth/refresh and retry.
  */
-const verifyJWT = (req, res, next) => {
-  const authHeader = req.headers.authorization || req.headers.Authorization;
+const verifyJWT = async (req, res, next) => {
+  const token = parseCookies(req.headers.cookie)[ACCESS_COOKIE];
 
-  if (!authHeader?.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Missing or invalid authorization header' });
+  if (!token) {
+    return res.status(401).json({ error: 'Not signed in' });
   }
 
-  const token = authHeader.split(' ')[1];
-
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    
-    // Attach user identity to request object
-    req.user = {
-      userId : decoded.userId,
-      orgId  : decoded.orgId,
-      role   : decoded.role,
-      name   : decoded.name,
-      email  : decoded.email
-    };
+    const user = await userFromToken(token, 'access');
+    if (!user) {
+      return res.status(401).json({ error: 'Session expired or revoked' });
+    }
 
+    // Attach user identity to request object
+    req.user = user;
     next();
   } catch (err) {
-    return res.status(401).json({ error: 'Invalid or expired token' });
+    next(err);
   }
 };
 

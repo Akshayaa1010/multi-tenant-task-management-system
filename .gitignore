@@ -24,3 +24,10 @@ Thumbs.db
 # ── Docker volumes (local bind mounts) ────────
 postgres_data/
 redis_data/
+
+# ── Uploaded attachments (user data) ─────────
+server/uploads/*
+!server/uploads/.gitkeep
+
+# ── Local editor / agent settings ────────────
+.claude/

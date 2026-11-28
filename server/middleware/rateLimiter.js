@@ -19,8 +19,8 @@ const globalLimiter = rateLimit({
     error: 'Too many requests. Please try again in a few minutes.',
   },
   skip: (req) => {
-    // Never rate-limit health checks
-    return req.path === '/health';
+    // Never rate-limit health checks (or the automated test suite)
+    return process.env.NODE_ENV === 'test' || req.originalUrl === '/api/health';
   },
 });
 
@@ -40,6 +40,7 @@ function createLimiter(options = {}) {
     message       : options.message  || {
       error: 'Too many requests for this endpoint. Please slow down.',
     },
+    skip          : () => process.env.NODE_ENV === 'test',
   });
 }
 

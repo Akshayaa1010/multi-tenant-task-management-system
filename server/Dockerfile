@@ -20,7 +20,7 @@ RUN npm install -g nodemon
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
-EXPOSE 5000
+EXPOSE 5005
 
 CMD ["nodemon", "server.js"]
 
@@ -41,6 +41,6 @@ COPY . .
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 USER appuser
 
-EXPOSE 5000
+EXPOSE 5005
 
 CMD ["node", "server.js"]

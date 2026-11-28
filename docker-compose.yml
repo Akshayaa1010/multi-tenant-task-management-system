@@ -5,13 +5,11 @@ services:
       context: ./client
       dockerfile: Dockerfile
       target: development
-    container_name: credzen_react
+    container_name: tenantly_react
     ports:
       - "3000:3000"
-    env_file:
-      - .env
     environment:
-      - VITE_API_URL=http://localhost:5005/api
+      - VITE_API_URL=${VITE_API_URL:-http://localhost:5005/api}
     volumes:
       - ./client:/app
       - /app/node_modules
@@ -27,18 +25,24 @@ services:
       context: ./server
       dockerfile: Dockerfile
       target: development
-    container_name: credzen_api
+    container_name: tenantly_api
     ports:
       - "5005:5005"
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
       - NODE_ENV=development
+      - PORT=5005
       - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/taskmanager
-      - JWT_SECRET=${JWT_SECRET}
-      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
-      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
       - REDIS_URL=redis://redis:6379
+      - CLIENT_ORIGIN=${CLIENT_ORIGIN:-http://localhost:3000}
+      # Required: set JWT_SECRET in .env (see .env.example)
+      - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in .env - see .env.example}
+      # Optional: Google sign-in is disabled when these are empty
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+      - GOOGLE_CALLBACK_URL=${GOOGLE_CALLBACK_URL:-http://localhost:5005/api/auth/google/callback}
     volumes:
       - ./server:/app
       - /app/node_modules
@@ -54,18 +58,16 @@ services:
   # ── PostgreSQL Database ──────────────────────
   postgres:
     image: postgres:16-alpine
-    container_name: credzen_postgres
+    container_name: tenantly_postgres
     ports:
-      - "5432:5432"
-    env_file:
-      - .env
+      - "127.0.0.1:5432:5432"
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: taskmanager
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./db:/docker-entrypoint-initdb.d   # auto-runs SQL files on first start
+      - ./db:/docker-entrypoint-initdb.d   # runs top-level db/*.sql in name order on first start (not db/migrations/)
     networks:
       - app-network
     healthcheck:
@@ -78,11 +80,9 @@ services:
   # ── Redis Cache / Queue ──────────────────────
   redis:
     image: redis:7-alpine
-    container_name: credzen_redis
+    container_name: tenantly_redis
     ports:
-      - "6379:6379"
-    env_file:
-      - .env
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     networks:

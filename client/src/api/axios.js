@@ -1,46 +1,50 @@
 import axios from 'axios';
+import { API_URL } from '../config';
 
 /**
  * Axios Instance Configuration
- * 
- * - baseURL: Points to the local API server.
- * - Request Interceptor: Injects the JWT from localStorage into every request.
- * - Response Interceptor: Automatically handles 401 Unauthorized by clearing 
- *   local storage and redirecting to the login page.
+ *
+ * - baseURL: VITE_API_URL (see src/config.js).
+ * - withCredentials: sends the httpOnly session cookies. The client never
+ *   sees or stores the tokens itself.
+ * - X-Requested-With: required by the API's CSRF guard on every
+ *   state-changing request.
+ * - Response Interceptor: on a 401, refreshes the access token once
+ *   (POST /auth/refresh) and retries. If that fails too, it fires an
+ *   `auth:expired` event that AuthContext turns into a logout.
  */
 const api = axios.create({
-  baseURL: 'http://localhost:5005/api',
+  baseURL: API_URL,
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
   },
 });
 
-// Request Interceptor
-api.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => {
-    return Promise.reject(error);
-  }
-);
+// Calls whose 401 means "wrong credentials" or "no session", not "access token expired"
+const NO_REFRESH = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout'];
 
-// Response Interceptor
+let refreshing = null; // share one refresh between concurrent 401s
+
+export const refreshSession = () => {
+  refreshing ??= api.post('/auth/refresh').finally(() => { refreshing = null; });
+  return refreshing;
+};
+
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    // If we receive a 401, it means the token is invalid or expired
-    if (error.response?.status === 401) {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-      
-      // Redirect to login only if not already there to prevent loops
-      if (!window.location.pathname.includes('/login')) {
-        window.location.href = '/login';
+  async (error) => {
+    const { config, response } = error;
+    const url = config?.url || '';
+
+    if (response?.status === 401 && config && !config._retried && !NO_REFRESH.some(p => url.startsWith(p))) {
+      config._retried = true;
+      try {
+        await refreshSession();
+        return api(config);
+      } catch {
+        window.dispatchEvent(new Event('auth:expired'));
       }
     }
     return Promise.reject(error);

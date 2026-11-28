@@ -16,7 +16,7 @@ async function seed() {
 
     // 1. Clear existing data (in correct dependency order)
     console.log('🧹 Clearing existing data...');
-    await client.query('TRUNCATE audit_logs, tasks, oauth_providers, users, organizations CASCADE');
+    await client.query('TRUNCATE system_audit_logs, audit_logs, tasks, oauth_providers, users, organizations CASCADE');
 
     const hashedPassword = await bcrypt.hash('password123', 12);
 
@@ -28,7 +28,7 @@ async function seed() {
 
     await client.query(
       'INSERT INTO organizations (id, name) VALUES ($1, $2), ($3, $4), ($5, $6)',
-      [orgSystemId, 'CredZen Administration', orgAcmeId, 'Acme Corp', orgGlobexId, 'Globex Inc']
+      [orgSystemId, 'Tenantly Platform', orgAcmeId, 'Acme Corp', orgGlobexId, 'Globex Inc']
     );
 
     // 3. Create Users
@@ -36,11 +36,11 @@ async function seed() {
     
     // System Super Admin
     const superAdminId = uuidv4();
-    const superAdminHash = await bcrypt.hash('superadmin', 12);
+    const superAdminHash = await bcrypt.hash(process.env.SEED_SUPERADMIN_PASSWORD || 'superadmin123', 12);
     await client.query(
       `INSERT INTO users (id, org_id, email, name, password_hash, role) VALUES 
        ($1, $2, $3, 'Super_Admin', $4, 'super_admin')`,
-      [superAdminId, orgSystemId, 'superadmin1@gmail.com', superAdminHash]
+      [superAdminId, orgSystemId, 'superadmin@tenantly.local', superAdminHash]
     );
 
     // Acme Users
@@ -91,11 +91,10 @@ async function seed() {
     // 5. Create Audit Logs
     console.log('📑 Creating audit logs...');
     await client.query(
-      `INSERT INTO audit_logs (id, org_id, user_id, action, entity_type, entity_id) VALUES 
-       ($1, $2, $3, 'user.registered', 'user', $3),
-       ($4, $2, $3, 'task.created', 'task', $5),
-       ($6, $7, $8, 'user.registered', 'user', $8)`,
-      [uuidv4(), orgAcmeId, aliceId, uuidv4(), uuidv4(), uuidv4(), orgGlobexId, daveId]
+      `INSERT INTO audit_logs (id, org_id, user_id, actor_id, action, action_type, entity_type, entity_id, description) VALUES 
+       ($1, $2, $3, $3, 'tenant.created', 'TENANT_CREATED', 'organization', $2, 'Acme Corp registered by alice@acme.com'),
+       ($4, $5, $6, $6, 'tenant.created', 'TENANT_CREATED', 'organization', $5, 'Globex Inc registered by dave@globex.com')`,
+      [uuidv4(), orgAcmeId, aliceId, uuidv4(), orgGlobexId, daveId]
     );
 
     await client.query('COMMIT');
@@ -104,10 +103,10 @@ async function seed() {
   } catch (err) {
     await client.query('ROLLBACK');
     console.error('❌ Seeding failed:', err.message);
+    process.exitCode = 1;
   } finally {
     client.release();
     await pool.end();
-    process.exit(0);
   }
 }
 

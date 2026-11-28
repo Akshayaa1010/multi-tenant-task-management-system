@@ -12,6 +12,7 @@ const router  = require('express').Router();
 const { query } = require('../config/db');
 const verifyJWT  = require('../middleware/verifyJWT');
 const { checkRole } = require('../middleware/rbac');
+const { isUUID } = require('../utils/validate');
 
 // All routes require a valid JWT and super_admin role
 router.use(verifyJWT);
@@ -28,8 +29,9 @@ router.use(checkRole('super_admin'));
 router.get('/logs', async (req, res, next) => {
   try {
     const limit     = Math.min(parseInt(req.query.limit  || '25', 10), 200);
-    const offset    = parseInt(req.query.offset || '0', 10);
+    const offset    = Math.max(parseInt(req.query.offset || '0', 10) || 0, 0);
     const tenantId  = req.query.tenant_id   || null;
+    if (tenantId && !isUUID(tenantId)) return res.status(400).json({ error: 'tenant_id must be a valid id.' });
     const actionType = req.query.action_type || null;
 
     let whereClauses = [];
@@ -67,7 +69,7 @@ router.get('/logs', async (req, res, next) => {
          al.metadata,
          al.org_id
        FROM audit_logs al
-       LEFT JOIN users         actor ON al.actor_id = al.user_id
+       LEFT JOIN users         actor ON actor.id = COALESCE(al.actor_id, al.user_id)
        LEFT JOIN organizations org   ON al.org_id   = org.id
        ${where}
        ORDER BY al.created_at DESC
@@ -171,6 +173,7 @@ router.get('/tenants', async (req, res, next) => {
 router.get('/export', async (req, res, next) => {
   try {
     const tenantId = req.query.tenant_id || null;
+    if (tenantId && !isUUID(tenantId)) return res.status(400).json({ error: 'tenant_id must be a valid id.' });
     const params   = [];
     const where    = tenantId ? 'WHERE al.org_id = $1' : '';
     if (tenantId) params.push(tenantId);
@@ -187,7 +190,7 @@ router.get('/export', async (req, res, next) => {
          al.entity_type,
          al.entity_id
        FROM audit_logs al
-       LEFT JOIN users         actor ON al.actor_id = al.user_id
+       LEFT JOIN users         actor ON actor.id = COALESCE(al.actor_id, al.user_id)
        LEFT JOIN organizations org   ON al.org_id   = org.id
        ${where}
        ORDER BY al.created_at DESC

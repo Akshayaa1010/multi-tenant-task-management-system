@@ -1,0 +1,54 @@
+# Render Blueprint for Tenantly: one free web service (API + React app on
+# the same origin) and one free Postgres database.
+#
+# Deploy: Render dashboard → New → Blueprint → pick this repository.
+# You'll be asked for SUPERADMIN_EMAIL / SUPERADMIN_PASSWORD, which create the
+# first platform admin on the first start. Organizations sign up themselves.
+
+services:
+  - type: web
+    name: tenantly
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    # NODE_ENV=production skips devDependencies, but the client build needs Vite
+    buildCommand: >-
+      npm ci --prefix client --include=dev &&
+      npm run build --prefix client &&
+      npm ci --prefix server --omit=dev
+    # Creates/updates the schema, then starts the API (which also serves client/dist)
+    startCommand: npm run start:prod --prefix server
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: tenantly-db
+          property: connectionString
+      # The internal Render network connection doesn't use SSL
+      - key: PG_SSL
+        value: disable
+      - key: JWT_SECRET
+        generateValue: true
+      # Render puts one proxy in front of the app
+      - key: TRUST_PROXY
+        value: "1"
+      # The client calls the API on its own origin
+      - key: VITE_API_URL
+        value: /api
+      - key: SUPERADMIN_EMAIL
+        sync: false
+      - key: SUPERADMIN_PASSWORD
+        sync: false
+
+databases:
+  - name: tenantly-db
+    plan: free
+    region: singapore
+    databaseName: tenantly
+    user: tenantly

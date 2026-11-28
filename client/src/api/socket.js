@@ -1,22 +1,37 @@
 import { io } from 'socket.io-client';
+import { SERVER_URL } from '../config';
+import { refreshSession } from './axios';
 
-const socketUrl = import.meta.env.VITE_API_URL ? import.meta.env.VITE_API_URL.replace('/api', '') : 'http://localhost:5005';
-
-export const socket = io(socketUrl, {
-  autoConnect: false, // Connect only when needed (e.g. valid super_admin)
+export const socket = io(SERVER_URL, {
+  autoConnect: false, // Connect only once signed in
   transports: ['websocket'],
+  withCredentials: true, // the handshake is authenticated by the session cookie
 });
 
-export const connectSocket = (token) => {
-  if (!socket.connected) {
-    socket.auth = { token };
+// If the handshake is rejected because the 15-minute access token expired,
+// refresh it once and try again.
+let retried = false;
+socket.on('connect', () => { retried = false; });
+socket.on('connect_error', async (err) => {
+  if (retried || !err.message?.startsWith('Authentication error')) return;
+  retried = true;
+  try {
+    await refreshSession();
+    socket.connect();
+  } catch {
+    // Session is gone; AuthContext handles the logout.
+  }
+});
+
+export const connectSocket = () => {
+  if (!socket.connected && !socket.active) {
     socket.connect();
     console.log('📡 Attempting to connect to WebSocket...');
   }
 };
 
 export const disconnectSocket = () => {
-  if (socket.connected) {
+  if (socket.connected || socket.active) {
     socket.disconnect();
     console.log('🔌 Disconnected from WebSocket');
   }

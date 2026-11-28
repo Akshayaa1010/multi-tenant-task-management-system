@@ -2,90 +2,93 @@ import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import api from '../api/axios';
+import { useToast, apiError } from '../components/feedback/FeedbackProvider';
+import AuthShell from '../components/layout/AuthShell';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 const RegisterPage = () => {
+  usePageTitle('Create your organization');
   const { login } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm();
 
   const onSubmit = async (data) => {
     try {
       const response = await api.post('/auth/register', data);
-      login(response.data.token);
+      login(response.data.user);
       navigate('/dashboard');
     } catch (err) {
-      alert(err.response?.data?.error || 'Registration failed. Please try again.');
+      toast.error(apiError(err, 'Registration failed. Please try again.'));
     }
   };
 
   return (
-    <div className="flex items-center justify-center min-h-screen p-4">
-      <div className="glass-card max-w-md w-full p-8 animate-fade-in">
-        <h1 className="text-3xl font-bold text-center mb-2">Get Started</h1>
-        <p className="text-center text-slate-400 mb-8">Register your organization</p>
-        
-        <form onSubmit={handleSubmit(onSubmit)}>
-          <div className="form-group">
-            <label className="form-label">Organization Name</label>
-            <input 
-              type="text" 
-              className="glass-input w-full"
-              placeholder="Acme Corp"
-              {...register('orgName', { required: 'Organization name is required' })}
-            />
-            {errors.orgName && <p className="form-error">{errors.orgName.message}</p>}
-          </div>
+    <AuthShell
+      title="Get started"
+      subtitle="Create a workspace for your organization"
+      footer={<>Already have an account? <Link to="/login" className="link">Sign in</Link></>}
+    >
+      <form onSubmit={handleSubmit(onSubmit)} noValidate>
+        <div className="field">
+          <label htmlFor="reg-org">Organization name</label>
+          <input
+            id="reg-org"
+            type="text"
+            className="input"
+            placeholder="Acme Corp"
+            {...register('orgName', { required: 'Organization name is required' })}
+          />
+          {errors.orgName && <p className="form-error">{errors.orgName.message}</p>}
+        </div>
 
-          <div className="form-group">
-            <label className="form-label">Full Name</label>
-            <input 
-              type="text" 
-              className="glass-input w-full"
-              placeholder="John Doe"
-              {...register('name', { required: 'Full name is required' })}
-            />
-            {errors.name && <p className="form-error">{errors.name.message}</p>}
-          </div>
+        <div className="field">
+          <label htmlFor="reg-name">Your name</label>
+          <input
+            id="reg-name"
+            type="text"
+            className="input"
+            placeholder="John Doe"
+            autoComplete="name"
+            {...register('name', { required: 'Full name is required' })}
+          />
+          {errors.name && <p className="form-error">{errors.name.message}</p>}
+        </div>
 
-          <div className="form-group">
-            <label className="form-label">Admin Email</label>
-            <input 
-              type="email" 
-              className="glass-input w-full"
-              placeholder="admin@example.com"
-              {...register('email', { required: 'Email is required' })}
-            />
-            {errors.email && <p className="form-error">{errors.email.message}</p>}
-          </div>
+        <div className="field">
+          <label htmlFor="reg-email">Work email</label>
+          <input
+            id="reg-email"
+            type="email"
+            className="input"
+            placeholder="admin@example.com"
+            autoComplete="email"
+            {...register('email', { required: 'Email is required' })}
+          />
+          {errors.email && <p className="form-error">{errors.email.message}</p>}
+        </div>
 
-          <div className="form-group">
-            <label className="form-label">Password</label>
-            <input 
-              type="password" 
-              className="glass-input w-full"
-              placeholder="••••••••"
-              {...register('password', { 
-                required: 'Password is required',
-                minLength: { value: 6, message: 'Password must be at least 6 characters' }
-              })}
-            />
-            {errors.password && <p className="form-error">{errors.password.message}</p>}
-          </div>
+        <div className="field">
+          <label htmlFor="reg-password">Password</label>
+          <input
+            id="reg-password"
+            type="password"
+            className="input"
+            placeholder="At least 8 characters"
+            autoComplete="new-password"
+            {...register('password', {
+              required: 'Password is required',
+              minLength: { value: 8, message: 'Password must be at least 8 characters' }
+            })}
+          />
+          {errors.password && <p className="form-error">{errors.password.message}</p>}
+        </div>
 
-          <button 
-            type="submit" 
-            className="btn btn-primary w-full mt-4"
-            disabled={isSubmitting}
-          >
-            {isSubmitting ? 'Creating Account...' : 'Create Organization'}
-          </button>
-        </form>
-
-        <p className="text-center mt-8 text-slate-400">
-          Already have an account? <Link to="/login" className="text-indigo-400 hover:underline">Sign in</Link>
-        </p>
-      </div>
-    </div>
+        <button type="submit" className="btn btn-primary btn-block" disabled={isSubmitting} style={{ marginTop: 8 }}>
+          {isSubmitting ? 'Creating workspace…' : 'Create organization'}
+        </button>
+      </form>
+    </AuthShell>
   );
 };
 

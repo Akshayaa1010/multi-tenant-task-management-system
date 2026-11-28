@@ -13,13 +13,13 @@ router.use(tenantScope);
 // ─────────────────────────────────────────────
 //  GET /api/audit
 // ─────────────────────────────────────────────
-router.get('/', checkRole('admin'), async (req, res, next) => {
+router.get('/', checkRole('admin', 'super_admin'), async (req, res, next) => {
   try {
     const { orgId } = req;
     
     // Support limit and offset with sensible defaults
-    const limit = parseInt(req.query.limit || '50', 10);
-    const offset = parseInt(req.query.offset || '0', 10);
+    const limit = Math.min(Math.max(parseInt(req.query.limit || '50', 10) || 50, 1), 200);
+    const offset = Math.max(parseInt(req.query.offset || '0', 10) || 0, 0);
 
     const { rows } = await query(
       `SELECT al.*, 

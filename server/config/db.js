@@ -1,6 +1,6 @@
 'use strict';
 
-const { Pool } = require('pg');
+const { Pool, types } = require('pg');
 
 // ─────────────────────────────────────────────
 //  PostgreSQL Connection Pool
@@ -18,11 +18,23 @@ const pool = new Pool({
   idleTimeoutMillis: parseInt(process.env.PG_IDLE_TIMEOUT || '60000', 10),
   connectionTimeoutMillis: parseInt(process.env.PG_CONN_TIMEOUT || '10000', 10),
 
-  // Keep SSL flexible: disabled locally, required in managed cloud DBs.
-  ssl: process.env.NODE_ENV === 'production'
-    ? { rejectUnauthorized: true }
-    : false,
+  ssl: sslConfig(),
 });
+
+// Return DATE columns (e.g. tasks.due_date) as plain 'YYYY-MM-DD' strings.
+// The default converts them to JS Dates at local midnight, which can shift
+// the day by one once serialized to UTC JSON.
+types.setTypeParser(1082, (value) => value);
+
+// PG_SSL: 'disable' | 'require' (encrypted, CA not checked — what most
+// managed hosts need) | 'verify' (encrypted + CA checked).
+// Defaults to 'require' in production and 'disable' elsewhere.
+function sslConfig() {
+  const mode = process.env.PG_SSL || (process.env.NODE_ENV === 'production' ? 'require' : 'disable');
+  if (mode === 'verify')  return { rejectUnauthorized: true };
+  if (mode === 'require') return { rejectUnauthorized: false };
+  return false;
+}
 
 // ── Pool-level error handler ──────────────────
 // Prevents unhandled rejection crashes if an idle
@@ -60,7 +72,7 @@ async function query(text, params) {
   if (process.env.NODE_ENV !== 'production') {
     // Log slow queries (> 200 ms) during development
     if (duration > 200) {
-      console.warn(`⚠️  Slow query (${duration}ms): ${text}`);
+      console.warn(`⚠️  Slow query (${duration}ms): ${text.slice(0, 200)}`);
     }
   }
 
